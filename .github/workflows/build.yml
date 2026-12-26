@@ -1,1 +1,47 @@
+name: Build macOS DMG
 
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    # macos-13 is an Intel runner; app target remains macOS 11 compatible.
+    runs-on: macos-13
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build for Intel
+        run: |
+          swift build -c release
+          APP="M170ControlCenter.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          BIN="$(find .build -type f -path '*/release/M170ControlCenter' | head -n 1)"
+          test -n "$BIN"
+          cp "$BIN" "$APP/Contents/MacOS/M170ControlCenter"
+          cat > "$APP/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleName</key><string>Logitech M170 Control Center</string>
+          <key>CFBundleDisplayName</key><string>M170 Control Center</string>
+          <key>CFBundleIdentifier</key><string>com.example.M170ControlCenter</string>
+          <key>CFBundleVersion</key><string>1.0.0</string>
+          <key>CFBundleShortVersionString</key><string>1.0.0</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>LSMinimumSystemVersion</key><string>11.0</string>
+          <key>NSPrincipalClass</key><string>NSApplication</string>
+          <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          PLIST
+          codesign --force --deep --sign - "$APP"
+          hdiutil create -volname "M170 Control Center" -srcfolder "$APP" -ov -format UDZO M170ControlCenter-macOS-Intel.dmg
+
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: M170ControlCenter-macOS-Intel
+          path: M170ControlCenter-macOS-Intel.dmg
+          if-no-files-found: error
